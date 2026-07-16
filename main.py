@@ -13,7 +13,7 @@ from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filte
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Config
+# Configuration (သင်ပေးထားသော အချက်အလက်များ)
 TOKEN = "8743051075:AAE75ISzPnZ3_J8RCZTmZ6RuuR7juOxIayU"
 DB_CHANNEL_ID = -1004296801484
 GROUP_ID = -1004394386130
@@ -36,7 +36,6 @@ def init_db():
         cursor.execute('CREATE TABLE IF NOT EXISTS movies (name TEXT PRIMARY KEY, msg_id INTEGER)')
         conn.commit()
         conn.close()
-        logger.info("Database initialized successfully at /tmp/movies.db")
     except Exception as e:
         logger.error(f"Database Init Error: {e}")
 
@@ -69,18 +68,21 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                (movie_name, update.channel_post.message_id))
                 conn.commit()
                 conn.close()
-                logger.info(f"Database သို့ သိမ်းဆည်းပြီး: {movie_name}")
         return
 
     # 2. Group မှ ရှာဖွေခြင်း
     if update.message and update.message.chat.id == GROUP_ID:
         query = update.message.text.strip()
-        if not query: return
         
+        # ခုနှစ်ပါဝင်မှု စစ်ဆေးခြင်း (ရုပ်ရှင်နာမည် + ခုနှစ်)
+        has_year = re.search(r'\b(19|20)\d{2}\b', query)
+        
+        # စာသားတိုရင် (သို့) ခုနှစ်မပါရင် ဘာမှမလုပ်ဘဲ ထွက်သွားမည်
+        if not has_year or len(query) < 5:
+            return 
+
         clean_query = re.sub(r'[^a-zA-Z0-9\s]', ' ', query).lower()
         clean_query = ' '.join(clean_query.split())
-        
-        if not clean_query: return
         
         conn = get_db()
         cursor = conn.cursor()
@@ -101,7 +103,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     message_id=result[0]
                 )
                 warning_msg = await update.message.reply_text("🎬🍿movie finder bot ပို့ထားတဲ့ postက ၅မိနစ်နေရင်အလိုလိုပျက်ပါမယ်‼️‼️")
-
+                
+                # Background Tasks (Corrected Indentation)
                 asyncio.create_task(delete_after_delay(context, update.message.chat.id, forwarded_msg.message_id, 300))
                 asyncio.create_task(delete_after_delay(context, update.message.chat.id, warning_msg.message_id, 300))
             except Exception as e:
@@ -110,6 +113,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("တောင်းဆိုထားတဲ့ရုပ်ရှင်ကို admin တွေက upload နေပါတယ်နော်🍿🎬")
 
 def run_bot():
+    if not TOKEN: 
+        logger.error("TOKEN မရှိပါ!")
+        return
+    
     bot_app = ApplicationBuilder().token(TOKEN).build()
     bot_app.add_handler(MessageHandler(filters.ALL, handle_message))
     bot_app.run_polling(drop_pending_updates=True)
@@ -118,3 +125,4 @@ if __name__ == '__main__':
     threading.Thread(target=run_flask, daemon=True).start()
     time.sleep(3)
     run_bot()
+    
